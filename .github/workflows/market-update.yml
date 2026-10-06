@@ -1,30 +1,44 @@
+name: Crypto Market Data Update
+
 on:
   schedule:
-    - cron: '0 * * * *'   # tiap jam, menit ke-0 (UTC)
-  workflow_dispatch: {}    # tombol "Run workflow" buat trigger manual
+    - cron: '0 * * * *'   # every hour, at minute 0 (UTC)
+  workflow_dispatch: {}    # adds a "Run workflow" button for manual runs
 
 permissions:
-  contents: write   # supaya workflow boleh commit data/ balik
-
-concurrency:                 # jangan pernah ada 2 run bersamaan
-  group: market-update
-  cancel-in-progress: false
+  contents: write   # needed so the workflow can commit data/history.json back
 
 jobs:
   update:
+    runs-on: ubuntu-latest
     steps:
-      ...
-      - name: Run main.py
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run market data bot
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
         run: python main.py
-      - name: Commit and push updated state
+
+      # Runs even if the step above failed, so whatever data WAS fetched
+      # this run still gets saved for the next run's change calculation.
+      - name: Commit and push updated history
         if: always()
         run: |
-          git add data/                       # history.json + message_state.json
-          ...
-          for attempt in 1 2 3; do            # pull --rebase + push, diulang 3x
-            if git pull --rebase && git push; then exit 0; fi
-            sleep 5
-          done
-          exit 1                              # gagal push = run jadi merah
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          git add data/history.json
+          if git diff --staged --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "Update market data history [skip ci]"
+            git push
+          fi
