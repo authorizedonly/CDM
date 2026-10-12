@@ -195,6 +195,13 @@
       "open_interest_usd": 4621405455.51,
       "funding_rate": 6.312e-05,
       "exchange": "Bybit"
+    },
+    {
+      "timestamp": "2026-10-12T10:34:27.077933+00:00",
+      "price": 83466.7,
+      "open_interest_usd": 2451317353.146888,
+      "funding_rate": 6.32299697998e-05,
+      "exchange": "OKX"
     }
   ]
 }
