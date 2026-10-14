@@ -244,6 +244,13 @@
       "open_interest_usd": 2435845217.5821095,
       "funding_rate": 1.03331625153e-05,
       "exchange": "OKX"
+    },
+    {
+      "timestamp": "2026-10-14T10:01:36.735496+00:00",
+      "price": 83219.3,
+      "open_interest_usd": 2446162118.330129,
+      "funding_rate": 9.58368777754e-05,
+      "exchange": "OKX"
     }
   ]
 }
