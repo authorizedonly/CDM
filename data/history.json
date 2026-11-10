@@ -1,13 +1,6 @@
 {
   "BTC": [
     {
-      "timestamp": "2026-10-26T00:02:48.988956+00:00",
-      "price": 80034.3,
-      "open_interest_usd": 2392518192.55516,
-      "funding_rate": 6.83034825754e-05,
-      "exchange": "OKX"
-    },
-    {
       "timestamp": "2026-10-26T05:56:20.629324+00:00",
       "price": 80176.4,
       "open_interest_usd": 2487373238.92885,
@@ -418,6 +411,13 @@
       "price": 75310.0,
       "open_interest_usd": 2616219439.346011,
       "funding_rate": 4.28695236732e-05,
+      "exchange": "OKX"
+    },
+    {
+      "timestamp": "2026-11-10T08:12:47.122920+00:00",
+      "price": 74780.1,
+      "open_interest_usd": 2617950856.3696914,
+      "funding_rate": 9.84787097233e-05,
       "exchange": "OKX"
     }
   ]
