@@ -51,11 +51,73 @@ def _tf_value(changes, timeframe, field):
     return changes[timeframe].get(field)
 
 
+# Regime thresholds: a change smaller than this (in percentage points) counts
+# as "Flat" rather than Up/Down. Tune here if OI/price noise needs a wider band.
+REGIME_PRICE_FLAT_PCT = 0.3
+REGIME_OI_FLAT_PCT = 0.5
+
+# Timeframes to try for the OI-change figure and the Regime line, longest
+# first: a 24H move is more telling for "positioning" than 1H noise, and it's
+# usually the first one with enough history anyway.
+REGIME_TIMEFRAMES = ("24h", "4h", "1h")
+
+# OI direction -> Price direction -> short, descriptive tag. Purely
+# descriptive (never a trading signal): new longs/shorts entering, covering,
+# liquidation/closing, or a quiet/building market.
+_REGIME_TAGS = {
+    ("Up", "Up"): "New Longs Entering",
+    ("Up", "Flat"): "Positioning Build-up",
+    ("Up", "Down"): "New Shorts Entering",
+    ("Flat", "Up"): "Short Covering / Low Conviction",
+    ("Flat", "Flat"): "Quiet Market",
+    ("Flat", "Down"): "Long Covering / Low Conviction",
+    ("Down", "Up"): "Short Covering",
+    ("Down", "Flat"): "Position Unwind",
+    ("Down", "Down"): "Long Liquidation / Closing",
+}
+
+
+def _direction(value, flat_threshold):
+    if value > flat_threshold:
+        return "Up"
+    if value < -flat_threshold:
+        return "Down"
+    return "Flat"
+
+
+def _pick_regime_timeframe(changes):
+    """First timeframe (24h -> 4h -> 1h) where BOTH oi_pct and price_pct are
+    available, so the two halves of the regime always describe the same
+    window. None if no timeframe has both yet."""
+    for tf in REGIME_TIMEFRAMES:
+        if _tf_value(changes, tf, "oi_pct") is not None and _tf_value(changes, tf, "price_pct") is not None:
+            return tf
+    return None
+
+
+def _regime_line(changes):
+    tf = _pick_regime_timeframe(changes)
+    if tf is None:
+        return "N/A (belum cukup histori)"
+    oi_dir = _direction(changes[tf]["oi_pct"], REGIME_OI_FLAT_PCT)
+    price_dir = _direction(changes[tf]["price_pct"], REGIME_PRICE_FLAT_PCT)
+    tag = _REGIME_TAGS[(oi_dir, price_dir)]
+    return f"OI {oi_dir} + Price {price_dir} ({tag})"
+
+
+def _funding_side(funding_rate):
+    if funding_rate > 0:
+        return "Longs pay Shorts"
+    if funding_rate < 0:
+        return "Shorts pay Longs"
+    return "Neutral"
+
+
 def build_embed(label, data, changes, now_utc):
     """data: dict from exchanges.get_market_data, or None if every exchange
     failed. changes: dict from storage.compute_changes, or None."""
     local_time = now_utc.astimezone(ZoneInfo(config.DISPLAY_TIMEZONE))
-    timestamp_str = local_time.strftime("%d %B %Y — %H:%M WIB")
+    timestamp_str = local_time.strftime("%d %b %Y • %H:%M WIB")
 
     if data is None:
         return {
@@ -69,39 +131,31 @@ def build_embed(label, data, changes, now_utc):
             "footer": {"text": f"Updated: {timestamp_str}"},
         }
 
-    oi_line = (
-        f"{_format_usd(data['open_interest_usd'])}\n"
-        f"1H: {_format_pct(_tf_value(changes, '1h', 'oi_pct'))}"
-        f" | 4H: {_format_pct(_tf_value(changes, '4h', 'oi_pct'))}"
-        f" | 24H: {_format_pct(_tf_value(changes, '24h', 'oi_pct'))}"
-    )
+    # OI change: same "longest available first" timeframe as the Regime line,
+    # so the two lines are always consistent with each other.
+    oi_tf = _pick_regime_timeframe(changes) or next(
+        (tf for tf in REGIME_TIMEFRAMES if _tf_value(changes, tf, "oi_pct") is not None), None)
+    oi_change = (f"{oi_tf.upper()}: {_format_pct(_tf_value(changes, oi_tf, 'oi_pct'))}"
+                if oi_tf else "N/A")
 
-    funding_line = _format_rate(data["funding_rate"])
-    funding_delta_1h = _tf_value(changes, "1h", "funding_delta")
-    if funding_delta_1h is not None:
-        prev_value = data["funding_rate"] - funding_delta_1h
-        funding_line += f"\nPrevious (~1h ago): {_format_rate(prev_value)}"
-
-    interpretation = (
-        "ℹ️ Funding positif = long membayar short, funding negatif = short "
-        "membayar long. OI naik/turun = notional exposure meningkat/menurun. "
-        "Ini konteks pasar, bukan sinyal trading."
-    )
+    symbol = data.get("symbol") or label
+    header = f"{symbol} ({data['exchange']}) • ${data['price']:,.2f}"
+    divider = "─" * 40
+    body = "\n".join([
+        header,
+        divider,
+        f"{'Open Interest':<14}: {_format_usd(data['open_interest_usd'])} ({oi_change})",
+        f"{'Funding Rate':<14}: {_format_rate(data['funding_rate'])} ({_funding_side(data['funding_rate'])})",
+        f"{'Regime':<14}: {_regime_line(changes)}",
+        divider,
+        timestamp_str,
+    ])
 
     color = GREEN if data["funding_rate"] >= 0 else RED
 
     return {
-        "title": f"📊 {label} PERPETUAL MARKET DATA",
         "color": color,
-        "fields": [
-            {"name": "💰 Price", "value": f"${data['price']:,.2f}", "inline": True},
-            {"name": "🏦 Exchange", "value": data["exchange"], "inline": True},
-            {"name": "\u200b", "value": "\u200b", "inline": True},
-            {"name": "📈 Open Interest", "value": oi_line, "inline": False},
-            {"name": "💸 Funding Rate", "value": funding_line, "inline": False},
-        ],
-        "description": interpretation,
-        "footer": {"text": f"Updated: {timestamp_str}"},
+        "description": f"```\n{body}\n```",
     }
 
 
