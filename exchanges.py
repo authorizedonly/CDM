@@ -99,6 +99,7 @@ def fetch_bybit(asset):
     try:
         return {
             "exchange": "Bybit",
+            "symbol": asset["bybit_symbol"],
             "price": float(row["lastPrice"]),
             "open_interest_usd": float(row["openInterestValue"]),
             "funding_rate": float(row["fundingRate"]),
@@ -127,6 +128,7 @@ def fetch_okx(asset):
         funding_rate = float(funding["data"][0]["fundingRate"])
         return {
             "exchange": "OKX",
+            "symbol": asset["okx_inst_id"],
             "price": price,
             # OKX's public open-interest endpoint reports OI in the
             # underlying coin (oiCcy), not USD, so it's converted here
@@ -158,6 +160,7 @@ def fetch_binance(asset):
         funding_rate = float(premium["lastFundingRate"])
         return {
             "exchange": "Binance",
+            "symbol": asset["binance_symbol"],
             "price": price,
             "open_interest_usd": oi_in_coin * price,
             "funding_rate": funding_rate,
